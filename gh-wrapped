@@ -2,15 +2,27 @@
 # Entry point gh runs for `gh wrapped`.
 set -euo pipefail
 
-if ! command -v node >/dev/null 2>&1; then
+dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+cli="$dir/src/cli.js"
+
+# Some project folders put a node wrapper on PATH that runs Node in a Docker container.
+# The container can't see this extension's files. Use the first node that can.
+node_bin=""
+while IFS= read -r candidate; do
+  if "$candidate" -e 'process.exit(require("fs").existsSync(process.argv[1]) ? 0 : 1)' "$cli" >/dev/null 2>&1; then
+    node_bin="$candidate"
+    break
+  fi
+done < <(type -ap node | awk '!seen[$0]++')
+
+if [ -z "$node_bin" ]; then
   echo "gh wrapped needs Node.js 20 or newer. Install it from https://nodejs.org and try again." >&2
   exit 1
 fi
-major=$(node -p 'process.versions.node.split(".")[0]')
+major=$("$node_bin" -p 'process.versions.node.split(".")[0]')
 if [ "$major" -lt 20 ]; then
-  echo "gh wrapped needs Node.js 20 or newer. You have $(node --version)." >&2
+  echo "gh wrapped needs Node.js 20 or newer. You have $("$node_bin" --version) at $node_bin." >&2
   exit 1
 fi
 
-dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
-exec node "$dir/src/cli.js" "$@"
+exec "$node_bin" "$cli" "$@"
