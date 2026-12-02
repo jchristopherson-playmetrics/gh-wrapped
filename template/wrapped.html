@@ -397,8 +397,10 @@ add(['#1db954', '#052e16'], () => {
     h('div', { class: 'actions in' },
       h('button', { class: 'btn', id: 'save' }, 'Save image'),
       h('button', { class: 'btn ghost', id: 'replay' }, 'Replay')),
-    D.installCommand && h('button', { class: 'copy in', id: 'copy', title: 'Copy the install command' },
-      h('span', { class: 'mono' }, D.installCommand), h('b', {}, 'Copy')),
+    D.installCommand && h('div', { class: 'in' },
+      h('div', { class: 'small', style: 'margin-bottom:6px' }, 'Get yours'),
+      h('button', { class: 'copy', id: 'copy', title: 'Copy the install command' },
+        h('span', { class: 'mono' }, D.installCommand), h('b', {}, 'Copy'))),
   ];
 }, { final: true });
 
