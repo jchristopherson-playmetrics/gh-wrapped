@@ -82,6 +82,11 @@
   .btn { all: unset; cursor: pointer; text-align: center; flex: 1; padding: 14px; border-radius: 999px;
     font-weight: 800; background: #fff; color: #111; }
   .btn.ghost { background: var(--chip); color: #fff; }
+  .copy { all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+    border-radius: 12px; background: var(--chip); font-size: 12px; }
+  .copy .mono { flex: 1; overflow-wrap: anywhere; }
+  .copy b { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; opacity: .8; white-space: nowrap; }
+  .copy:hover b, .copy:focus-visible b { opacity: 1; }
   .share svg { width: 100%; height: auto; border-radius: 18px; display: block; }
   .hint { position: absolute; bottom: 16px; left: 0; right: 0; text-align: center; font-size: 12px; color: var(--ink-faint); z-index: 5; }
   @media (prefers-reduced-motion: reduce) {
@@ -392,7 +397,8 @@ add(['#1db954', '#052e16'], () => {
     h('div', { class: 'actions in' },
       h('button', { class: 'btn', id: 'save' }, 'Save image'),
       h('button', { class: 'btn ghost', id: 'replay' }, 'Replay')),
-    D.installCommand && h('div', { class: 'small in' }, 'Get yours: ', h('span', { class: 'mono' }, D.installCommand)),
+    D.installCommand && h('button', { class: 'copy in', id: 'copy', title: 'Copy the install command' },
+      h('span', { class: 'mono' }, D.installCommand), h('b', {}, 'Copy')),
   ];
 }, { final: true });
 
@@ -464,6 +470,22 @@ async function saveShare() {
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 2000);
   }, 'image/png');
+}
+
+async function copyInstall(event) {
+  const label = event.currentTarget.querySelector('b');
+  try {
+    await navigator.clipboard.writeText(D.installCommand);
+  } catch {
+    // Some browsers block the clipboard API on file:// pages. The older copy command still works there.
+    const area = h('textarea', { style: 'position:fixed;opacity:0' }, D.installCommand);
+    document.body.append(area);
+    area.select();
+    document.execCommand('copy');
+    area.remove();
+  }
+  label.textContent = 'Copied!';
+  setTimeout(() => (label.textContent = 'Copy'), 1500);
 }
 
 // ---------- slide engine ----------
@@ -557,6 +579,7 @@ document.addEventListener('keydown', (event) => {
 document.getElementById('pause').addEventListener('click', () => setPaused(!paused));
 document.getElementById('save').addEventListener('click', saveShare);
 document.getElementById('replay').addEventListener('click', () => show(0));
+document.getElementById('copy')?.addEventListener('click', copyInstall);
 document.getElementById('brand').textContent = `GitHub Wrapped ${D.year}`;
 document.title = `${D.name}'s ${D.year} GitHub Wrapped`;
 
