@@ -27,6 +27,8 @@ const LANGUAGES = /** @type {Record<string, string>} */ ({
 export function buildStats({ login, name, avatarUrl, year, activity, incidents }) {
   const inYear = (/** @type {string} */ iso) => iso && new Date(iso).getFullYear() === year;
   const prs = activity.authored;
+  // Line counts read only merged PRs. A closed PR is often a bad merge or an abandoned attempt.
+  const merged = prs.filter((pr) => pr.mergedAt);
   const commits = myCommits(prs, login, inYear);
   const myReviews = activity.reviewed.flatMap((pr) =>
     pr.myReviews.nodes.filter((review) => inYear(review.submittedAt)).map((review) => ({ ...review, pr })),
@@ -39,7 +41,7 @@ export function buildStats({ login, name, avatarUrl, year, activity, incidents }
     ...myReviews.map((review) => new Date(review.submittedAt)),
   ];
 
-  const totals = buildTotals(prs, commits, myReviews);
+  const totals = buildTotals(prs, merged, commits, myReviews);
   const ci = buildCi(checkRuns);
   const people = buildPeople(prs, myReviews, login);
   const rhythm = buildRhythm(events, commits);
@@ -54,15 +56,15 @@ export function buildStats({ login, name, avatarUrl, year, activity, incidents }
     generatedAt: new Date().toISOString(),
     totals,
     ci,
-    languages: buildLanguages(prs),
+    languages: buildLanguages(merged),
     people,
-    anthem: buildAnthem(prs),
+    anthem: buildAnthem(merged),
     rhythm,
     words,
     outages,
     favoriteBug: buildFavoriteBug(prs),
-    hits: buildHits(prs),
-    aura: buildAura({ prs, commits, myReviews, ci, totals, rhythm }),
+    hits: buildHits(prs, merged),
+    aura: buildAura({ prs, merged, commits, myReviews, ci, totals, rhythm }),
   };
 }
 
@@ -87,16 +89,17 @@ function myCommits(prs, login, inYear) {
 
 /**
  * @param {any[]} prs
+ * @param {any[]} merged
  * @param {any[]} commits
  * @param {any[]} myReviews
  */
-function buildTotals(prs, commits, myReviews) {
+function buildTotals(prs, merged, commits, myReviews) {
   const repoCounts = countBy(prs, (pr) => pr.repository.nameWithOwner);
-  const additions = sum(prs, (pr) => pr.additions);
-  const deletions = sum(prs, (pr) => pr.deletions);
+  const additions = sum(merged, (pr) => pr.additions);
+  const deletions = sum(merged, (pr) => pr.deletions);
   return {
     prsOpened: prs.length,
-    prsMerged: prs.filter((pr) => pr.mergedAt).length,
+    prsMerged: merged.length,
     commits: commits.length,
     reviews: myReviews.length,
     prsReviewed: new Set(myReviews.map((review) => review.pr.id)).size,
@@ -530,8 +533,11 @@ function buildFavoriteBug(prs) {
   };
 }
 
-/** @param {any[]} prs */
-function buildHits(prs) {
+/**
+ * @param {any[]} prs
+ * @param {any[]} merged
+ */
+function buildHits(prs, merged) {
   if (prs.length === 0) return null;
   const pick = (/** @type {any} */ pr) => pr && {
     title: pr.title,
@@ -542,12 +548,11 @@ function buildHits(prs) {
     minutes: pr.mergedAt ? Math.round((Date.parse(pr.mergedAt) - Date.parse(pr.createdAt)) / 60000) : null,
     talk: pr.comments.totalCount + pr.reviewThreads.totalCount,
   };
-  const merged = prs.filter((pr) => pr.mergedAt);
   const by = (/** @type {any[]} */ list, /** @type {(pr: any) => number} */ score) =>
     list.length ? list.reduce((a, b) => (score(b) > score(a) ? b : a)) : null;
-  const sizes = prs.map((pr) => pr.additions + pr.deletions).sort((a, b) => a - b);
+  const sizes = merged.map((pr) => pr.additions + pr.deletions).sort((a, b) => a - b);
   return {
-    biggest: pick(by(prs, (pr) => pr.additions + pr.deletions)),
+    biggest: pick(by(merged, (pr) => pr.additions + pr.deletions)),
     longest: pick(by(prs, daysOpen)),
     fastest: pick(by(merged, (pr) => -(Date.parse(pr.mergedAt) - Date.parse(pr.createdAt)))),
     chattiest: pick(by(prs, (pr) => pr.comments.totalCount + pr.reviewThreads.totalCount)),
@@ -563,9 +568,9 @@ function daysOpen(pr) {
 
 /**
  * Picks the persona the year's habits point to most strongly.
- * @param {{ prs: any[], commits: any[], myReviews: any[], ci: any, totals: any, rhythm: any }} input
+ * @param {{ prs: any[], merged: any[], commits: any[], myReviews: any[], ci: any, totals: any, rhythm: any }} input
  */
-function buildAura({ prs, commits, myReviews, ci, totals, rhythm }) {
+function buildAura({ prs, merged, commits, myReviews, ci, totals, rhythm }) {
   const perPr = (/** @type {number} */ n) => (prs.length ? n / prs.length : 0);
   const auras = [
     {
@@ -605,8 +610,8 @@ function buildAura({ prs, commits, myReviews, ci, totals, rhythm }) {
       name: 'The Thousand-Line Artisan',
       blurb: 'Why ship ten small PRs when one magnificent one will do?',
       colors: ['#78350f', '#facc15'],
-      score: prs.length ? median(prs.map((pr) => pr.additions + pr.deletions)) / 500 : 0,
-      trait: `Your median PR touched ${median(prs.map((pr) => pr.additions + pr.deletions))} lines`,
+      score: merged.length ? median(merged.map((pr) => pr.additions + pr.deletions)) / 500 : 0,
+      trait: `Your median PR touched ${median(merged.map((pr) => pr.additions + pr.deletions))} lines`,
     },
     {
       key: 'negative',

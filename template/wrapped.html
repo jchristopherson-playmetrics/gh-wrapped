@@ -354,11 +354,11 @@ if (D.hits) {
   add(['#ec4899', '#1e1b4b'], () => [
     kicker('Your greatest hits'),
     h('div', { class: 'list in' },
-      hit('🏋️', 'Biggest PR', x.biggest, `${fmt(x.biggest.lines)} lines`),
+      x.biggest && hit('🏋️', 'Biggest PR', x.biggest, `${fmt(x.biggest.lines)} lines merged`),
       hit('🐢', 'Longest-running', x.longest, `${x.longest.days} days open`),
       x.fastest && hit('⚡', 'Fastest merge', x.fastest, `merged in ${mins(x.fastest.minutes)}`),
       x.chattiest.talk > 0 && hit('🗣️', 'Most talked-about', x.chattiest, `${x.chattiest.talk} comments and threads`)),
-    h('div', { class: 'small in' }, `Your median PR touched ${fmt(x.medianLines)} lines.`),
+    x.medianLines != null && h('div', { class: 'small in' }, `Your median merged PR touched ${fmt(x.medianLines)} lines.`),
   ]);
 }
 

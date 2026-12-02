@@ -106,7 +106,8 @@ function extensionRepo() {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
-    const match = url.match(/github\.com[:/](.+?)(?:\.git)?$/);
+    // Take the last two path parts. A remote like ssh://git@ssh.github.com:443/owner/repo has a port in front.
+    const match = url.match(/([^/:]+\/[^/]+?)(?:\.git)?\/?$/);
     if (match) return match[1];
   } catch {
     // Not a git checkout.
