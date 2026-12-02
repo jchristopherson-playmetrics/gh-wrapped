@@ -63,7 +63,7 @@ export function buildStats({ login, name, avatarUrl, year, activity, incidents }
     words,
     outages,
     favoriteBug: buildFavoriteBug(prs),
-    hits: buildHits(prs, merged),
+    hits: buildHits(merged),
     aura: buildAura({ prs, merged, commits, myReviews, ci, totals, rhythm }),
   };
 }
@@ -534,11 +534,11 @@ function buildFavoriteBug(prs) {
 }
 
 /**
- * @param {any[]} prs
+ * Picks standout PRs from merged work only.
  * @param {any[]} merged
  */
-function buildHits(prs, merged) {
-  if (prs.length === 0) return null;
+function buildHits(merged) {
+  if (merged.length === 0) return null;
   const pick = (/** @type {any} */ pr) => pr && {
     title: pr.title,
     url: pr.url,
@@ -553,9 +553,9 @@ function buildHits(prs, merged) {
   const sizes = merged.map((pr) => pr.additions + pr.deletions).sort((a, b) => a - b);
   return {
     biggest: pick(by(merged, (pr) => pr.additions + pr.deletions)),
-    longest: pick(by(prs, daysOpen)),
+    longest: pick(by(merged, daysOpen)),
     fastest: pick(by(merged, (pr) => -(Date.parse(pr.mergedAt) - Date.parse(pr.createdAt)))),
-    chattiest: pick(by(prs, (pr) => pr.comments.totalCount + pr.reviewThreads.totalCount)),
+    chattiest: pick(by(merged, (pr) => pr.comments.totalCount + pr.reviewThreads.totalCount)),
     medianLines: sizes[Math.floor(sizes.length / 2)],
   };
 }
