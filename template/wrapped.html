@@ -431,8 +431,16 @@ function shareCard() {
     const y = 690 + Math.floor(i / 2) * 200;
     svg.append(text(x, y, 104, 900, fmt(value)), text(x, y + 50, 30, 700, label, 0.7));
   });
-  if (D.anthem) svg.append(text(80, 1130, 26, 700, 'ANTHEM', 0.6), text(80, 1180, 38, 800, clip(D.anthem.file, 40)));
-  svg.append(text(80, 1280, 26, 600, 'gh wrapped', 0.55));
+  if (D.anthem) svg.append(text(80, 1110, 26, 700, 'ANTHEM', 0.6), text(80, 1160, 38, 800, clip(D.anthem.file, 40)));
+  if (D.installCommand) {
+    // Size the command to fit the card's 920px text width. Monospace glyphs are about 0.6em wide.
+    const size = Math.min(26, Math.floor(920 / (D.installCommand.length * 0.6)));
+    const command = text(80, 1285, size, 600, D.installCommand, 0.85);
+    command.setAttribute('font-family', "ui-monospace, 'SF Mono', Menlo, Consolas, monospace");
+    svg.append(text(80, 1240, 26, 700, 'GET YOURS', 0.6), command);
+  } else {
+    svg.append(text(80, 1280, 26, 600, 'gh wrapped', 0.55));
+  }
   return svg;
 }
 
