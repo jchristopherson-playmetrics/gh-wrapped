@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Entry point gh runs for `gh wrapped`.
+set -euo pipefail
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "gh wrapped needs Node.js 20 or newer. Install it from https://nodejs.org and try again." >&2
+  exit 1
+fi
+major=$(node -p 'process.versions.node.split(".")[0]')
+if [ "$major" -lt 20 ]; then
+  echo "gh wrapped needs Node.js 20 or newer. You have $(node --version)." >&2
+  exit 1
+fi
+
+dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+exec node "$dir/src/cli.js" "$@"

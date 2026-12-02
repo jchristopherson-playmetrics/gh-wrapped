@@ -1,0 +1,10 @@
+{
+  "name": "gh-wrapped",
+  "version": "1.0.0",
+  "description": "Your year on GitHub, Wrapped-style: PRs, reviewers, CI time and the outages you survived.",
+  "type": "module",
+  "private": true,
+  "bin": { "gh-wrapped": "src/cli.js" },
+  "scripts": { "start": "node src/cli.js" },
+  "engines": { "node": ">=20" }
+}

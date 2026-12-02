@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>GitHub Wrapped</title>
+<style>
+  :root {
+    --ink: #fff;
+    --ink-soft: rgba(255, 255, 255, 0.72);
+    --ink-faint: rgba(255, 255, 255, 0.45);
+    --page: #050508;
+    --chip: rgba(255, 255, 255, 0.14);
+    --font: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: var(--page); color: var(--ink); font-family: var(--font); overflow: hidden; }
+  body { display: grid; place-items: center; -webkit-font-smoothing: antialiased; user-select: none; }
+
+  .stage {
+    position: relative; width: min(100vw, 460px); height: min(100dvh, 860px);
+    border-radius: 28px; overflow: hidden; box-shadow: 0 40px 120px rgba(0, 0, 0, 0.6);
+  }
+  @media (max-width: 500px) { .stage { border-radius: 0; width: 100vw; height: 100dvh; } }
+
+  .bars { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; gap: 4px; z-index: 5; }
+  .bar { flex: 1; height: 3px; border-radius: 3px; background: rgba(255, 255, 255, 0.3); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: #fff; }
+  .brand { position: absolute; top: 28px; left: 18px; right: 18px; display: flex; justify-content: space-between;
+    font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); z-index: 5; }
+  .brand button { all: unset; cursor: pointer; padding: 0 4px; }
+
+  .slide { position: absolute; inset: 0; padding: 84px 28px 40px; display: flex; flex-direction: column;
+    justify-content: center; gap: 18px; opacity: 0; pointer-events: none; transition: opacity 0.35s; overflow: hidden; }
+  .slide.on { opacity: 1; pointer-events: auto; }
+  .blob { position: absolute; border-radius: 50%; filter: blur(50px); opacity: 0.55; z-index: 0; animation: drift 14s ease-in-out infinite alternate; }
+  @keyframes drift { to { transform: translate(40px, -60px) scale(1.25); } }
+  .slide > *:not(.blob) { position: relative; z-index: 1; }
+
+  .kicker { font-size: 15px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft); }
+  .h1 { font-size: clamp(34px, 9vw, 46px); font-weight: 900; line-height: 1.02; letter-spacing: -0.03em; }
+  .h2 { font-size: 26px; font-weight: 800; line-height: 1.12; letter-spacing: -0.02em; }
+  .huge { font-size: clamp(76px, 24vw, 120px); font-weight: 900; line-height: 0.9; letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+  .big { font-size: 54px; font-weight: 900; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .body { font-size: 18px; line-height: 1.4; color: var(--ink-soft); font-weight: 500; }
+  .small { font-size: 13px; color: var(--ink-faint); line-height: 1.4; }
+  .mono { font-family: var(--mono); }
+  .quote { font-size: 22px; font-weight: 700; line-height: 1.3; padding: 16px 18px; border-radius: 16px; background: var(--chip); }
+  a { color: inherit; }
+  .card { padding: 16px 18px; border-radius: 18px; background: rgba(0, 0, 0, 0.25); backdrop-filter: blur(8px); }
+  .row { display: flex; gap: 12px; }
+  .row > * { flex: 1; }
+  .stat .big { font-size: 40px; }
+  .stat .small { margin-top: 4px; }
+  .list { display: flex; flex-direction: column; gap: 10px; }
+  .rank { display: flex; align-items: baseline; gap: 12px; font-size: 19px; font-weight: 700; }
+  .rank b { width: 24px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+  .rank span:last-child { margin-left: auto; color: var(--ink-soft); font-size: 15px; font-variant-numeric: tabular-nums; }
+  .rank .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meter { height: 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.18); overflow: hidden; margin-top: 6px; }
+  .meter i { display: block; height: 100%; background: #fff; width: 0; transition: width 1.2s cubic-bezier(.2,.8,.2,1) 0.4s; }
+  .on .meter i { width: var(--w); }
+  .avatar { width: 112px; height: 112px; border-radius: 50%; border: 4px solid #fff; object-fit: cover; background: var(--chip); }
+
+  .in { opacity: 0; transform: translateY(18px); transition: opacity 0.6s, transform 0.6s cubic-bezier(.2,.8,.2,1); }
+  .on .in { opacity: 1; transform: none; }
+  .later { opacity: 0; transform: scale(0.94); transition: opacity 0.6s, transform 0.6s cubic-bezier(.2,.8,.2,1); }
+  .on.revealed .later { opacity: 1; transform: none; }
+  .on.revealed .teaser { opacity: 0.35; }
+  .teaser { transition: opacity 0.6s; }
+
+  .heat { display: grid; grid-template-columns: 26px repeat(24, 1fr); gap: 3px; align-items: center; }
+  .heat i { aspect-ratio: 1; border-radius: 3px; background: #fff; }
+  .heat em { font-style: normal; font-size: 10px; color: var(--ink-faint); }
+  .cloud { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; justify-content: center; }
+  .cloud span { font-weight: 900; letter-spacing: -0.02em; line-height: 1; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { padding: 8px 12px; border-radius: 999px; background: var(--chip); font-weight: 700; font-size: 14px; }
+
+  .actions { display: flex; gap: 10px; }
+  .btn { all: unset; cursor: pointer; text-align: center; flex: 1; padding: 14px; border-radius: 999px;
+    font-weight: 800; background: #fff; color: #111; }
+  .btn.ghost { background: var(--chip); color: #fff; }
+  .share svg { width: 100%; height: auto; border-radius: 18px; display: block; }
+  .hint { position: absolute; bottom: 16px; left: 0; right: 0; text-align: center; font-size: 12px; color: var(--ink-faint); z-index: 5; }
+  @media (prefers-reduced-motion: reduce) {
+    .blob { animation: none; }
+    .in, .later, .meter i { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main class="stage" id="stage" aria-live="polite">
+  <div class="bars" id="bars"></div>
+  <div class="brand"><span id="brand">GitHub Wrapped</span><button id="pause" aria-label="Pause">❚❚</button></div>
+  <div class="hint" id="hint">Tap to continue · ← → keys work too</div>
+</main>
+<script>
+const DATA = /*__WRAPPED_DATA__*/null;
+
+// ---------- tiny DOM helper (text only, never innerHTML) ----------
+function h(tag, attrs, ...children) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (value == null || value === false) continue;
+    if (key === 'class') el.className = value;
+    else if (key === 'style') el.style.cssText = value;
+    else el.setAttribute(key, value);
+  }
+  for (const child of children.flat()) {
+    if (child == null || child === false) continue;
+    el.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return el;
+}
+const fmt = (n) => Number(n).toLocaleString('en-US');
+const plural = (n, one, many = one + 's') => `${fmt(n)} ${n === 1 ? one : many}`;
+const count = (n, cls = 'huge') => h('div', { class: `${cls} in`, 'data-count': n }, '0');
+const kicker = (text) => h('div', { class: 'kicker in' }, text);
+const shortRepo = (repo) => repo.split('/').pop();
+
+// ---------- slide definitions ----------
+const D = DATA;
+const slides = [];
+const add = (colors, build, opts = {}) => slides.push({ colors, build, ...opts });
+
+add(['#1db954', '#0b3d1f'], () => [
+  D.avatarUrl && h('img', { class: 'avatar in', src: D.avatarUrl, alt: '' }),
+  kicker(`Your ${D.year}`),
+  h('div', { class: 'h1 in' }, `${D.name.split(' ')[0]}, your GitHub Wrapped is here.`),
+  h('div', { class: 'body in' }, 'The PRs. The reviews. The outages you survived. Let’s go.'),
+]);
+
+add(['#ff4fa3', '#3b0764'], () => [
+  kicker('This year you opened'),
+  count(D.totals.prsOpened),
+  h('div', { class: 'h2 in' }, 'pull requests.'),
+  h('div', { class: 'row in' },
+    h('div', { class: 'card stat' }, h('div', { class: 'big', 'data-count': D.totals.prsMerged }, '0'), h('div', { class: 'small' }, 'merged')),
+    h('div', { class: 'card stat' }, h('div', { class: 'big', 'data-count': D.totals.commits }, '0'), h('div', { class: 'small' }, 'commits')),
+    h('div', { class: 'card stat' }, h('div', { class: 'big', 'data-count': D.totals.prsReviewed }, '0'), h('div', { class: 'small' }, 'PRs reviewed')),
+  ),
+  D.totals.repos[0] && h('div', { class: 'body in' }, `Your home repo: `, h('b', {}, shortRepo(D.totals.repos[0].repo)), ` (${plural(D.totals.repos[0].count, 'PR')}).`),
+]);
+
+if (D.ci) {
+  add(['#f59e0b', '#7c2d12'], () => [
+    kicker('Minutes spent waiting on CI'),
+    count(D.ci.minutes),
+    h('div', { class: 'h2 in' }, `That’s ${D.ci.workdays} full workdays.`),
+    h('div', { class: 'body in' }, `Across ${plural(D.ci.runs, 'workflow run')}. Your longest wait was ${D.ci.longestMinutes} minutes on “${D.ci.longestName}”.`),
+    D.ci.copilotHours > 0 && h('div', { class: 'chips in' }, h('span', { class: 'chip' }, `🤖 Copilot spent another ${plural(D.ci.copilotHours, 'hour')} on your PRs`)),
+    h('div', { class: 'small in' }, 'Time from trigger to finish, including the queue. Bot runs left out. Coffee not included.'),
+  ]);
+}
+
+if (D.languages.length) {
+  const [lead] = D.languages;
+  const quips = {
+    YAML: 'You’re not a developer. You’re a configuration artist.',
+    JSON: 'Curly braces are a lifestyle.',
+    Markdown: 'Documentation royalty. Rare. Respected.',
+    Go: 'if err != nil { celebrate() }',
+    JavaScript: 'undefined is not a function. But you are.',
+    TypeScript: 'Your types have types.',
+    Vue: 'Reactive in code. Calm in standup.',
+    SQL: 'SELECT * FROM greatness.',
+    Python: 'Indentation is a love language.',
+    Shell: 'Living dangerously, one pipe at a time.',
+  };
+  add(['#06b6d4', '#1e3a8a'], () => [
+    kicker('Your top genre'),
+    h('div', { class: 'h1 in' }, lead.language),
+    h('div', { class: 'body in' }, quips[lead.language] || 'An eclectic taste. We respect it.'),
+    h('div', { class: 'list in' }, D.languages.map((l, i) =>
+      h('div', {},
+        h('div', { class: 'rank' }, h('b', {}, i + 1), h('span', { class: 'name' }, l.language), h('span', {}, `${l.pct}%`)),
+        h('div', { class: 'meter' }, h('i', { style: `--w:${Math.max(4, l.pct)}%` }))))),
+    h('div', { class: 'small in' }, 'Share of lines changed in your PRs.'),
+  ]);
+}
+
+if (D.people.topReviewer) {
+  const r = D.people.topReviewer;
+  add(['#a855f7', '#1e1b4b'], () => [
+    h('div', { class: 'teaser' },
+      kicker('One person read your code more than anyone else'),
+      h('div', { class: 'h2 in' }, 'Any guesses?')),
+    h('div', { class: 'later' },
+      h('div', { class: 'kicker' }, 'Your #1 reviewer'),
+      h('div', { class: 'h1' }, `@${r.login}`),
+      h('div', { class: 'body' }, `Reviewed ${plural(r.prs, 'of your PRs', 'of your PRs')}.`)),
+    r.catchphrase && h('div', { class: 'later' },
+      h('div', { class: 'small', style: 'margin-bottom:6px' }, r.catchphrase.times > 1 ? `Their catchphrase (${r.catchphrase.times}×)` : 'Words to live by'),
+      h('div', { class: 'quote' }, `“${r.catchphrase.text}”`)),
+    r.runnersUp.length > 0 && h('div', { class: 'later small' }, 'Also on repeat: ' + r.runnersUp.map((p) => `@${p.login} (${p.prs})`).join(', ')),
+  ], { reveal: true });
+}
+
+if (D.people.duet) {
+  const d = D.people.duet;
+  add(['#ef4444', '#450a0a'], () => [
+    kicker('Your top duet'),
+    h('div', { class: 'h1 in' }, `You + @${d.login}`),
+    h('div', { class: 'row in' },
+      h('div', { class: 'card stat' }, h('div', { class: 'big', 'data-count': d.theyReviewed }, '0'), h('div', { class: 'small' }, 'of your PRs they reviewed')),
+      h('div', { class: 'card stat' }, h('div', { class: 'big', 'data-count': d.youReviewed }, '0'), h('div', { class: 'small' }, 'of their PRs you reviewed'))),
+    h('div', { class: 'body in' }, 'The Lennon and McCartney of pull requests.'),
+    D.people.botFriend && h('div', { class: 'card in' },
+      h('div', { class: 'small' }, 'Honorable mention'),
+      h('div', { style: 'font-weight:800;font-size:18px;margin-top:4px' }, `@${D.people.botFriend.login} showed up on ${plural(D.people.botFriend.prs, 'PR')}.`),
+      h('div', { class: 'small', style: 'margin-top:4px' }, 'It never sleeps. It never complains. It never brings snacks.')),
+  ]);
+}
+
+if (D.anthem) {
+  const a = D.anthem;
+  add(['#14b8a6', '#042f2e'], () => [
+    kicker('Your anthem'),
+    h('div', { class: 'h1 in mono', style: 'font-size:clamp(26px,7vw,36px);word-break:break-all' }, a.file),
+    h('div', { class: 'small in mono' }, a.path),
+    h('div', { class: 'body in' }, `You came back to it in ${plural(a.prs, 'PR')}. ${fmt(a.churn)} lines changed. It’s on repeat.`),
+    a.runnersUp.length > 0 && h('div', { class: 'list in' }, a.runnersUp.map((f, i) =>
+      h('div', { class: 'rank' }, h('b', {}, i + 2), h('span', { class: 'name mono', style: 'font-size:15px' }, f.file), h('span', {}, `${f.prs} PRs`)))),
+  ]);
+}
+
+{
+  const r = D.rhythm;
+  const max = Math.max(1, ...r.heatmap.flat());
+  const dayAbbr = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  add(['#3b82f6', '#0f172a'], () => [
+    kicker('Your peak hours'),
+    h('div', { class: 'h1 in' }, `${r.peakDay}s at ${r.peakHourLabel}`),
+    h('div', { class: 'body in' }, 'That’s when you were at your most creative. Or most caffeinated.'),
+    h('div', { class: 'card in' },
+      h('div', { class: 'heat' }, dayAbbr.flatMap((day, d) => [
+        h('em', {}, day),
+        ...r.heatmap[d].map((n) => h('i', { style: `opacity:${n ? 0.15 + 0.85 * (n / max) : 0.06}`, title: `${day} ${n}` })),
+      ])),
+      h('div', { class: 'small', style: 'display:flex;justify-content:space-between;margin:6px 0 0 29px' }, h('span', {}, '12a'), h('span', {}, '6a'), h('span', {}, '12p'), h('span', {}, '6p'), h('span', {}, '11p'))),
+    h('div', { class: 'chips in' },
+      h('span', { class: 'chip' }, `🌙 ${r.nightShare}% after 9 PM`),
+      h('span', { class: 'chip' }, `🛋️ ${r.weekendShare}% on weekends`),
+      r.fridayAfter4 > 0 && h('span', { class: 'chip' }, `🍻 ${plural(r.fridayAfter4, 'commit')} after 4 PM on a Friday`)),
+  ]);
+
+  if (r.lateNight) {
+    add(['#312e81', '#020617'], () => [
+      kicker('Your latest late-night commit'),
+      h('div', { class: 'huge in', style: 'font-size:clamp(64px,20vw,96px)' }, r.lateNight.time),
+      h('div', { class: 'body in' }, `${r.lateNight.date}, in ${shortRepo(r.lateNight.repo)}.`),
+      h('div', { class: 'quote in mono', style: 'font-size:17px' }, r.lateNight.message),
+      h('div', { class: 'small in' }, 'Go to bed.'),
+    ]);
+  }
+}
+
+if (D.words.cloud.length) {
+  const w = D.words;
+  const max = w.cloud[0].count;
+  const shuffled = [...w.cloud].sort((a, b) => (a.word.length * 7 + b.count) % 5 - (b.word.length * 7 + a.count) % 5);
+  add(['#84cc16', '#14532d'], () => [
+    kicker('Your year in commit messages'),
+    h('div', { class: 'cloud in' }, shuffled.map((c) =>
+      h('span', { style: `font-size:${14 + 34 * (c.count / max)}px;opacity:${0.55 + 0.45 * (c.count / max)}` }, c.word))),
+    h('div', { class: 'chips in' },
+      h('span', { class: 'chip' }, `“fix” × ${fmt(w.fix)}`),
+      w.wip > 0 && h('span', { class: 'chip' }, `“wip” × ${fmt(w.wip)}`),
+      w.typo > 0 && h('span', { class: 'chip' }, `“typo” × ${fmt(w.typo)}`),
+      w.lint > 0 && h('span', { class: 'chip' }, `“lint” × ${fmt(w.lint)}`),
+      w.regret > 0 && h('span', { class: 'chip' }, `“again / actually / finally” × ${fmt(w.regret)}`)),
+    w.mostRepeated && h('div', { class: 'body in' }, `Greatest hit: “${w.mostRepeated.message}”, written ${w.mostRepeated.times} times.`),
+  ]);
+}
+
+if (D.ci) {
+  const c = D.ci;
+  add(c.greenPct >= 75 ? ['#facc15', '#0369a1'] : ['#64748b', '#0f172a'], () => [
+    kicker('Your CI weather report'),
+    h('div', { class: 'huge in' }, c.forecast.icon),
+    h('div', { class: 'h1 in' }, c.forecast.label),
+    h('div', { class: 'body in' }, `${c.greenPct}% green. ${100 - c.greenPct}% chance of red.`),
+    h('div', { class: 'row in' },
+      h('div', { class: 'card stat' }, h('div', { class: 'big', 'data-count': c.green }, '0'), h('div', { class: 'small' }, 'green')),
+      h('div', { class: 'card stat' }, h('div', { class: 'big', 'data-count': c.red }, '0'), h('div', { class: 'small' }, 'red')),
+      h('div', { class: 'card stat' }, h('div', { class: 'big', 'data-count': c.reruns }, '0'), h('div', { class: 'small' }, 're-runs'))),
+    c.reruns > 0 && h('div', { class: 'body in' }, `You hit “Re-run” ${plural(c.reruns, 'time')}. If at first you don’t succeed…`),
+  ]);
+}
+
+if (D.outages) {
+  const o = D.outages;
+  add(['#dc2626', '#1c1917'], () => [
+    h('div', { class: 'teaser' }, kicker('GitHub had a year too'), h('div', { class: 'h2 in' }, 'Let’s talk about the outages.')),
+    h('div', { class: 'later' },
+      h('div', { class: 'kicker' }, 'You survived'),
+      h('div', { class: 'huge' }, fmt(o.affected || o.total)),
+      h('div', { class: 'h2' }, o.affected ? 'GitHub incidents while you were mid-work.' : 'GitHub incidents this year.')),
+    h('div', { class: 'later body' }, `${plural(o.total, 'incident')} in all. ${o.critical} critical. ${o.major} major. ${fmt(o.totalHours)} hours of degraded something.`),
+    h('div', { class: 'later list' }, o.byComponent.slice(0, 4).map((c, i) =>
+      h('div', { class: 'rank' }, h('b', {}, i + 1), h('span', { class: 'name' }, c.component), h('span', {}, `${c.count}× · ${c.hours}h`)))),
+  ], { reveal: true });
+
+  add(['#7f1d1d', '#09090b'], () => [
+    kicker('Your most memorable outage'),
+    h('div', { class: 'h2 in' }, o.worst.name),
+    h('div', { class: 'chips in' },
+      h('span', { class: 'chip' }, o.worst.date),
+      h('span', { class: 'chip' }, `${o.worst.hours} hours`),
+      h('span', { class: 'chip' }, o.worst.impact),
+      o.worst.youWereThere && h('span', { class: 'chip' }, '📍 you were there')),
+    o.actionsHours > 0 && h('div', { class: 'card in' },
+      h('div', { class: 'big' }, `${fmt(o.actionsHours)}h`),
+      h('div', { class: 'small' }, 'GitHub Actions spent this many hours in an incident this year.')),
+    o.redDuringActions > 0 && h('div', { class: 'body in' }, `${plural(o.redDuringActions, 'red build')} of yours failed during an Actions incident. Not your fault. Probably.`),
+    o.worst.url && h('a', { class: 'small in', href: o.worst.url, target: '_blank', rel: 'noopener' }, 'Read the incident report →'),
+  ]);
+}
+
+if (D.favoriteBug) {
+  const b = D.favoriteBug;
+  add(['#f97316', '#422006'], () => [
+    h('div', { class: 'teaser' }, kicker(`You fixed ${plural(b.count, 'bug')} this year`), h('div', { class: 'h2 in' }, 'But one of them was your favorite.')),
+    h('div', { class: 'later' },
+      h('div', { class: 'kicker' }, 'Your favorite bug'),
+      h('a', { class: 'h2', href: b.url, target: '_blank', rel: 'noopener', style: 'text-decoration:none;display:block' }, b.title),
+      h('div', { class: 'small', style: 'margin-top:6px' }, b.repo)),
+    h('div', { class: 'later chips' },
+      h('span', { class: 'chip' }, `🗓️ ${plural(b.days, 'day')} open`),
+      h('span', { class: 'chip' }, `🔁 ${plural(b.commits, 'commit')}`),
+      b.threads > 0 && h('span', { class: 'chip' }, `💬 ${plural(b.threads, 'review thread')}`),
+      b.forcePushes > 0 && h('span', { class: 'chip' }, `💥 ${plural(b.forcePushes, 'force-push', 'force-pushes')}`),
+      b.changeRequests > 0 && h('span', { class: 'chip' }, `✋ ${plural(b.changeRequests, 'change request')}`)),
+    h('div', { class: 'later body' }, b.merged ? 'You two had a good run. It’s gone now.' : 'It’s still out there.'),
+  ], { reveal: true });
+}
+
+if (D.hits) {
+  const x = D.hits;
+  const hit = (emoji, label, pr, detail) => pr && h('a', { class: 'card', href: pr.url, target: '_blank', rel: 'noopener', style: 'text-decoration:none;display:block' },
+    h('div', { class: 'small' }, `${emoji} ${label}`),
+    h('div', { style: 'font-weight:800;font-size:16px;margin:4px 0;line-height:1.25' }, pr.title),
+    h('div', { class: 'small' }, detail));
+  const mins = (m) => (m < 1 ? 'under a minute' : m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} hours` : `${Math.round(m / 1440)} days`);
+  add(['#ec4899', '#1e1b4b'], () => [
+    kicker('Your greatest hits'),
+    h('div', { class: 'list in' },
+      hit('🏋️', 'Biggest PR', x.biggest, `${fmt(x.biggest.lines)} lines`),
+      hit('🐢', 'Longest-running', x.longest, `${x.longest.days} days open`),
+      x.fastest && hit('⚡', 'Fastest merge', x.fastest, `merged in ${mins(x.fastest.minutes)}`),
+      x.chattiest.talk > 0 && hit('🗣️', 'Most talked-about', x.chattiest, `${x.chattiest.talk} comments and threads`)),
+    h('div', { class: 'small in' }, `Your median PR touched ${fmt(x.medianLines)} lines.`),
+  ]);
+}
+
+{
+  const r = D.rhythm;
+  const t = D.totals;
+  add(['#0ea5e9', '#082f49'], () => [
+    kicker('Your longest streak'),
+    count(r.longestStreak.length),
+    h('div', { class: 'h2 in' }, 'days in a row.'),
+    h('div', { class: 'body in' }, `You showed up on ${plural(r.activeDays, 'day')} this year.` +
+      (r.busiestDay ? ` Your busiest was ${new Date(r.busiestDay.date + 'T12:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric' })} with ${r.busiestDay.count} things.` : '')),
+    h('div', { class: 'row in' },
+      h('div', { class: 'card stat' }, h('div', { class: 'big', style: 'color:#86efac' }, `+${fmt(t.additions)}`), h('div', { class: 'small' }, 'lines added')),
+      h('div', { class: 'card stat' }, h('div', { class: 'big', style: 'color:#fca5a5' }, `−${fmt(t.deletions)}`), h('div', { class: 'small' }, 'lines deleted'))),
+  ]);
+}
+
+add(D.aura.colors, () => [
+  h('div', { class: 'teaser' }, kicker('We studied your habits'), h('div', { class: 'h2 in' }, 'Your developer aura is…')),
+  h('div', { class: 'later' }, h('div', { class: 'h1' }, D.aura.name)),
+  h('div', { class: 'later body' }, D.aura.blurb),
+  h('div', { class: 'later chips' }, D.aura.traits.map((trait) => h('span', { class: 'chip' }, trait))),
+], { reveal: true });
+
+add(['#1db954', '#052e16'], () => {
+  const svg = shareCard();
+  return [
+    kicker('That’s a wrap'),
+    h('div', { class: 'share in' }, svg),
+    h('div', { class: 'actions in' },
+      h('button', { class: 'btn', id: 'save' }, 'Save image'),
+      h('button', { class: 'btn ghost', id: 'replay' }, 'Replay')),
+    D.installCommand && h('div', { class: 'small in' }, 'Get yours: ', h('span', { class: 'mono' }, D.installCommand)),
+  ];
+}, { final: true });
+
+// ---------- share card (SVG so it can be saved as a PNG without libraries) ----------
+function shareCard() {
+  const NS = 'http://www.w3.org/2000/svg';
+  const s = (tag, attrs, text) => {
+    const el = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    if (text != null) el.textContent = text;
+    return el;
+  };
+  const svg = s('svg', { viewBox: '0 0 1080 1350', xmlns: NS, role: 'img', 'aria-label': 'GitHub Wrapped summary' });
+  const defs = s('defs', {});
+  const grad = s('linearGradient', { id: 'g', x1: '0', y1: '0', x2: '1', y2: '1' });
+  grad.append(s('stop', { offset: '0', 'stop-color': D.aura.colors[1] }), s('stop', { offset: '1', 'stop-color': D.aura.colors[0] }));
+  defs.append(grad);
+  svg.append(defs, s('rect', { width: 1080, height: 1350, fill: 'url(#g)' }));
+  const font = "-apple-system, 'Segoe UI', Inter, Roboto, sans-serif";
+  const text = (x, y, size, weight, value, opacity = 1) =>
+    s('text', { x, y, 'font-size': size, 'font-weight': weight, fill: '#fff', 'fill-opacity': opacity, 'font-family': font }, value);
+  const clip = (str, n) => (str.length > n ? str.slice(0, n - 1) + '…' : str);
+
+  svg.append(
+    text(80, 130, 34, 800, `MY ${D.year} GITHUB WRAPPED`, 0.75),
+    text(80, 225, 76, 900, clip(D.name, 22)),
+    text(80, 330, 30, 700, 'AURA', 0.6),
+    text(80, 390, Math.min(58, Math.floor(1300 / D.aura.name.length)), 900, clip(D.aura.name, 34)),
+  );
+  const cols = [
+    ['TOP REVIEWER', D.people.topReviewer ? '@' + D.people.topReviewer.login : '—'],
+    ['TOP GENRE', D.languages[0] ? D.languages[0].language : '—'],
+  ];
+  cols.forEach(([label, value], i) => svg.append(text(80 + i * 470, 500, 26, 700, label, 0.6), text(80 + i * 470, 550, 40, 800, clip(value, 18))));
+  const nums = [
+    ['PRs opened', D.totals.prsOpened],
+    ['PRs reviewed', D.totals.prsReviewed],
+    ['CI minutes', D.ci ? D.ci.minutes : 0],
+    ['outages survived', D.outages ? (D.outages.affected || D.outages.total) : 0],
+  ];
+  nums.forEach(([label, value], i) => {
+    const x = 80 + (i % 2) * 470;
+    const y = 690 + Math.floor(i / 2) * 200;
+    svg.append(text(x, y, 104, 900, fmt(value)), text(x, y + 50, 30, 700, label, 0.7));
+  });
+  if (D.anthem) svg.append(text(80, 1130, 26, 700, 'ANTHEM', 0.6), text(80, 1180, 38, 800, clip(D.anthem.file, 40)));
+  svg.append(text(80, 1280, 26, 600, 'gh wrapped', 0.55));
+  return svg;
+}
+
+async function saveShare() {
+  const svg = document.querySelector('.share svg');
+  const xml = new XMLSerializer().serializeToString(svg);
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
+  await img.decode();
+  const canvas = Object.assign(document.createElement('canvas'), { width: 1080, height: 1350 });
+  canvas.getContext('2d').drawImage(img, 0, 0, 1080, 1350);
+  canvas.toBlob((blob) => {
+    const link = h('a', { href: URL.createObjectURL(blob), download: `github-wrapped-${D.year}-${D.login}.png` });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+  }, 'image/png');
+}
+
+// ---------- slide engine ----------
+const DURATION = 8000;
+const REVEAL_AT = 1800;
+const stage = document.getElementById('stage');
+const bars = document.getElementById('bars');
+const els = slides.map((slide) => {
+  const el = h('section', { class: 'slide', style: `background:linear-gradient(160deg, ${slide.colors[0]}, ${slide.colors[1]})` },
+    h('div', { class: 'blob', style: `width:320px;height:320px;top:-80px;right:-120px;background:${slide.colors[0]}` }),
+    h('div', { class: 'blob', style: `width:260px;height:260px;bottom:-60px;left:-90px;background:#fff;opacity:.12;animation-delay:-6s` }),
+    slide.build());
+  el.querySelectorAll('.in').forEach((node, i) => (node.style.transitionDelay = `${0.08 + i * 0.12}s`));
+  stage.append(el);
+  bars.append(h('div', { class: 'bar' }, h('i', {})));
+  return el;
+});
+const fills = [...bars.querySelectorAll('i')];
+
+let index = 0;
+let startedAt = 0;
+let elapsed = 0;
+let paused = false;
+let revealTimer = null;
+
+function show(i) {
+  index = Math.max(0, Math.min(slides.length - 1, i));
+  els.forEach((el, j) => el.classList.toggle('on', j === index));
+  fills.forEach((fill, j) => (fill.style.width = j < index ? '100%' : '0%'));
+  elapsed = 0;
+  startedAt = performance.now();
+  const el = els[index];
+  el.classList.remove('revealed');
+  clearTimeout(revealTimer);
+  if (slides[index].reveal) revealTimer = setTimeout(() => el.classList.add('revealed'), REVEAL_AT);
+  else el.classList.add('revealed');
+  el.querySelectorAll('[data-count]').forEach(countUp);
+  document.getElementById('hint').style.display = index === 0 ? '' : 'none';
+}
+
+function countUp(node) {
+  const target = Number(node.dataset.count) || 0;
+  const t0 = performance.now();
+  const step = (now) => {
+    const p = Math.min(1, (now - t0) / 1200);
+    node.textContent = fmt(Math.round(target * (1 - Math.pow(1 - p, 3))));
+    if (p < 1 && els[index].contains(node)) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function tick(now) {
+  if (!paused && !slides[index].final) {
+    const progress = Math.min(1, (elapsed + now - startedAt) / DURATION);
+    fills[index].style.width = `${progress * 100}%`;
+    if (progress >= 1) show(index + 1);
+  } else if (slides[index].final) {
+    fills[index].style.width = '100%';
+  }
+  requestAnimationFrame(tick);
+}
+
+function setPaused(value) {
+  if (value === paused) return;
+  const now = performance.now();
+  if (value) elapsed += now - startedAt;
+  else startedAt = now;
+  paused = value;
+  document.getElementById('pause').textContent = paused ? '▶' : '❚❚';
+}
+
+let holdTimer = null;
+let held = false;
+stage.addEventListener('pointerdown', (event) => {
+  if (event.target.closest('a, button')) return;
+  held = false;
+  holdTimer = setTimeout(() => { held = true; setPaused(true); }, 250);
+});
+stage.addEventListener('pointerup', (event) => {
+  clearTimeout(holdTimer);
+  if (event.target.closest('a, button')) return;
+  if (held) { setPaused(false); return; }
+  const rect = stage.getBoundingClientRect();
+  show(event.clientX - rect.left < rect.width / 3 ? index - 1 : index + 1);
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'ArrowRight' || event.key === ' ') show(index + 1);
+  if (event.key === 'ArrowLeft') show(index - 1);
+  if (event.key === 'p') setPaused(!paused);
+});
+document.getElementById('pause').addEventListener('click', () => setPaused(!paused));
+document.getElementById('save').addEventListener('click', saveShare);
+document.getElementById('replay').addEventListener('click', () => show(0));
+document.getElementById('brand').textContent = `GitHub Wrapped ${D.year}`;
+document.title = `${D.name}'s ${D.year} GitHub Wrapped`;
+
+show(0);
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
