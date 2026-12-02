@@ -149,9 +149,16 @@ if (D.ci) {
     kicker('Minutes spent waiting on CI'),
     count(D.ci.minutes),
     h('div', { class: 'h2 in' }, `That’s ${D.ci.workdays} full workdays.`),
-    h('div', { class: 'body in' }, `Across ${plural(D.ci.runs, 'workflow run')}. Your longest wait was ${D.ci.longestMinutes} minutes on “${D.ci.longestName}”.`),
-    D.ci.copilotHours > 0 && h('div', { class: 'chips in' }, h('span', { class: 'chip' }, `🤖 Copilot spent another ${plural(D.ci.copilotHours, 'hour')} on your PRs`)),
-    h('div', { class: 'small in' }, 'Time from trigger to finish, including the queue. Bot runs left out. Coffee not included.'),
+    h('div', { class: 'body in' }, `Across ${plural(D.ci.pushes, 'push', 'pushes')}. A typical push kept you waiting ${plural(D.ci.medianMinutes, 'minute')}.`),
+    h('a', { class: 'card in', href: D.ci.longest.url, target: '_blank', rel: 'noopener', style: 'text-decoration:none;display:block' },
+      h('div', { class: 'small' }, '⏳ Your longest wait'),
+      h('div', { class: 'big', style: 'font-size:40px;margin:4px 0' }, plural(D.ci.longest.minutes, 'minute')),
+      h('div', { style: 'font-weight:700;font-size:15px;line-height:1.3' }, D.ci.longest.title),
+      h('div', { class: 'small', style: 'margin-top:4px' }, `Slowest check: ${D.ci.longest.check} (${D.ci.longest.checkMinutes} min)`)),
+    h('div', { class: 'chips in' },
+      D.ci.providers.map((p) => h('span', { class: 'chip' }, `${p.name} · ${fmt(p.runs)} runs`)),
+      D.ci.copilotHours > 0 && h('span', { class: 'chip' }, `🤖 Copilot spent another ${plural(D.ci.copilotHours, 'hour')} on your PRs`)),
+    h('div', { class: 'small in' }, 'Each push counts from its first check starting to its last check finishing. Bot checks left out. Coffee not included.'),
   ]);
 }
 
@@ -314,7 +321,7 @@ if (D.outages) {
     o.actionsHours > 0 && h('div', { class: 'card in' },
       h('div', { class: 'big' }, `${fmt(o.actionsHours)}h`),
       h('div', { class: 'small' }, 'GitHub Actions spent this many hours in an incident this year.')),
-    o.redDuringActions > 0 && h('div', { class: 'body in' }, `${plural(o.redDuringActions, 'red build')} of yours failed during an Actions incident. Not your fault. Probably.`),
+    o.redDuringIncident > 0 && h('div', { class: 'body in' }, `${plural(o.redDuringIncident, 'red check')} of yours failed during a GitHub Actions or Webhooks incident. Not your fault. Probably.`),
     o.worst.url && h('a', { class: 'small in', href: o.worst.url, target: '_blank', rel: 'noopener' }, 'Read the incident report →'),
   ]);
 }
@@ -460,8 +467,8 @@ async function saveShare() {
 }
 
 // ---------- slide engine ----------
-const DURATION = 8000;
-const REVEAL_AT = 1800;
+const DURATION = 10000;
+const REVEAL_AT = 2200;
 const stage = document.getElementById('stage');
 const bars = document.getElementById('bars');
 const els = slides.map((slide) => {

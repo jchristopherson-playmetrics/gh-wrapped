@@ -2,6 +2,7 @@ const BOT = /\[bot\]$|^(dependabot|copilot|github-actions|renovate)/i;
 const GENERATED = /(^|\/)(yarn\.lock|package-lock\.json|pnpm-lock\.yaml|go\.sum|Gemfile\.lock|composer\.lock)$|\.snap$|\.min\.(js|css)$/;
 const BUG = /\b(bug|bugs|fix|fixes|fixed|hotfix|broken|crash|error|regression|500|oops)\b/i;
 const STUCK_RUN_MINUTES = 180;
+const ATTEMPT_GAP_MS = 2 * 60 * 1000;
 const RED = new Set(['failure', 'timed_out', 'startup_failure']);
 const STOPWORDS = new Set(
   'the and for with from into this that when then than not are was were use uses using add adds added update updates updated make makes change changes remove removes removed set sets get gets via its it’s our out all any per one off too can now new more only also just has have had but use adding updating removing changing making using moving'.split(' '),
@@ -21,7 +22,7 @@ const LANGUAGES = /** @type {Record<string, string>} */ ({
 /**
  * Turns raw GitHub data into the numbers each slide shows.
  * @param {{ login: string, name: string | null, avatarUrl: string, year: number,
- *   activity: { authored: any[], reviewed: any[], runs: any[] }, incidents: any[] }} input
+ *   activity: { authored: any[], reviewed: any[], checks: any[] }, incidents: any[] }} input
  */
 export function buildStats({ login, name, avatarUrl, year, activity, incidents }) {
   const inYear = (/** @type {string} */ iso) => iso && new Date(iso).getFullYear() === year;
@@ -30,7 +31,7 @@ export function buildStats({ login, name, avatarUrl, year, activity, incidents }
   const myReviews = activity.reviewed.flatMap((pr) =>
     pr.myReviews.nodes.filter((review) => inYear(review.submittedAt)).map((review) => ({ ...review, pr })),
   );
-  const runs = activity.runs.filter((run) => inYear(run.createdAt));
+  const checkRuns = flattenChecks(activity.checks ?? [], inYear);
 
   const events = [
     ...commits.map((c) => new Date(c.authoredDate)),
@@ -39,11 +40,11 @@ export function buildStats({ login, name, avatarUrl, year, activity, incidents }
   ];
 
   const totals = buildTotals(prs, commits, myReviews);
-  const ci = buildCi(runs);
+  const ci = buildCi(checkRuns);
   const people = buildPeople(prs, myReviews, login);
   const rhythm = buildRhythm(events, commits);
   const words = buildWords(commits);
-  const outages = buildOutages(incidents, [...events, ...runs.map((run) => new Date(run.createdAt))], runs);
+  const outages = buildOutages(incidents, [...events, ...checkRuns.map((run) => new Date(run.startedAt))], checkRuns);
 
   return {
     year,
@@ -108,47 +109,104 @@ function buildTotals(prs, commits, myReviews) {
   };
 }
 
-/** @param {any[]} allRuns */
-function buildCi(allRuns) {
-  const minutesOf = (/** @type {any} */ run) => Math.max(0, (Date.parse(run.updatedAt) - Date.parse(run.createdAt)) / 60000);
-  const copilot = allRuns.filter((run) => isCopilotRun(run));
-  // Bot runs aren't waiting the user did. A run "open" for hours was stuck or awaiting approval, not running.
-  const runs = allRuns.filter((run) => !isCopilotRun(run) && !isDependabotRun(run) && minutesOf(run) <= STUCK_RUN_MINUTES);
-  if (runs.length === 0) return null;
-  const minutes = sum(runs, minutesOf);
-  const decided = runs.filter((run) => run.conclusion && run.conclusion !== 'skipped' && run.conclusion !== 'neutral');
-  const green = decided.filter((run) => run.conclusion === 'success').length;
-  const red = decided.filter((run) => RED.has(run.conclusion)).length;
-  const cancelled = decided.filter((run) => run.conclusion === 'cancelled').length;
-  const greenPct = decided.length ? Math.round((green / decided.length) * 100) : 0;
-  const longest = runs.reduce((best, run) => (minutesOf(run) > minutesOf(best) ? run : best));
-  const workflows = top(countBy(runs, (run) => run.name), 1)[0];
-  return {
-    runs: runs.length,
-    minutes: Math.round(minutes),
-    workdays: Math.round((minutes / 480) * 10) / 10,
-    green,
-    red,
-    cancelled,
-    greenPct,
-    reruns: sum(runs, (run) => Math.max(0, (run.attempt ?? 1) - 1)),
-    forecast: forecast(greenPct),
-    longestMinutes: Math.round(minutesOf(longest)),
-    longestName: longest.name,
-    topWorkflow: workflows ? { name: workflows[0], count: workflows[1] } : null,
-    copilotRuns: copilot.length,
-    copilotHours: Math.round(sum(copilot.filter((run) => minutesOf(run) <= STUCK_RUN_MINUTES), minutesOf) / 60),
-  };
+/**
+ * Flattens the check runs on the user's pushes into one list, without bot runs or skipped checks.
+ * @param {any[]} pushes
+ * @param {(iso: string) => boolean} inYear
+ */
+function flattenChecks(pushes, inYear) {
+  return pushes.flatMap((push) =>
+    push.runs
+      .filter((run) => run.startedAt && run.completedAt && inYear(run.startedAt))
+      .map((run) => ({ ...run, conclusion: (run.conclusion ?? '').toLowerCase(), pr: push.pr, oid: push.oid })),
+  );
+}
+
+/** @param {any} run */
+function runMinutes(run) {
+  return Math.max(0, (Date.parse(run.completedAt) - Date.parse(run.startedAt)) / 60000);
 }
 
 /** @param {any} run */
 function isCopilotRun(run) {
-  return run.event === 'dynamic' || /copilot|^Addressing comment on PR|^dynamic$/i.test(run.name);
+  return /copilot/i.test(run.name) || /copilot/i.test(run.app) || run.name === 'Agent';
 }
 
 /** @param {any} run */
-function isDependabotRun(run) {
-  return /dependabot/i.test(run.actor ?? '') || /^Graph Update:|^(npm_and_yarn|go_modules|github_actions) in .* Update #/.test(run.name);
+function countsAsWaiting(run) {
+  // A run "open" for hours was stuck or awaiting approval, not running.
+  return !isCopilotRun(run) && run.app !== 'dependabot' && run.conclusion !== 'skipped' &&
+    runMinutes(run) > 0 && runMinutes(run) <= STUCK_RUN_MINUTES;
+}
+
+/**
+ * Splits one commit's runs into attempts. Re-running checks later on the same commit starts a new attempt.
+ * @param {any[]} runs
+ */
+function attempts(runs) {
+  const sorted = [...runs].sort((a, b) => Date.parse(a.startedAt) - Date.parse(b.startedAt));
+  const groups = [];
+  for (const run of sorted) {
+    const current = groups.at(-1);
+    if (current && Date.parse(run.startedAt) <= current.end + ATTEMPT_GAP_MS) {
+      current.runs.push(run);
+      current.end = Math.max(current.end, Date.parse(run.completedAt));
+    } else {
+      groups.push({ start: Date.parse(run.startedAt), end: Date.parse(run.completedAt), runs: [run] });
+    }
+  }
+  return groups;
+}
+
+/** @param {any[]} checkRuns */
+function buildCi(checkRuns) {
+  const copilot = checkRuns.filter(isCopilotRun);
+  const runs = checkRuns.filter(countsAsWaiting);
+  if (runs.length === 0) return null;
+
+  // Checks run in parallel, so a push's wait is first start to last finish, not the sum of every check.
+  const byCommit = groupBy(runs, (run) => run.oid);
+  const waits = [...byCommit.values()].flatMap((commitRuns) =>
+    attempts(commitRuns).map((group, i) => ({ ...group, minutes: (group.end - group.start) / 60000, rerun: i > 0 })),
+  );
+  const minutes = sum(waits, (wait) => wait.minutes);
+  const longest = waits.reduce((a, b) => (b.minutes > a.minutes ? b : a));
+  const slowestCheck = longest.runs.reduce((a, b) => (runMinutes(b) > runMinutes(a) ? b : a));
+  const sortedWaits = waits.map((wait) => wait.minutes).sort((a, b) => a - b);
+
+  const decided = runs.filter((run) => run.conclusion !== 'neutral');
+  const green = decided.filter((run) => run.conclusion === 'success').length;
+  const red = decided.filter((run) => RED.has(run.conclusion)).length;
+  const greenPct = decided.length ? Math.round((green / decided.length) * 100) : 0;
+  const providers = [...groupBy(runs, (run) => run.appName)].map(([name, list]) => ({
+    name,
+    runs: list.length,
+    hours: Math.round(sum(list, runMinutes) / 60),
+  })).sort((a, b) => b.runs - a.runs);
+
+  return {
+    pushes: waits.length,
+    runs: runs.length,
+    minutes: Math.round(minutes),
+    workdays: Math.round((minutes / 480) * 10) / 10,
+    medianMinutes: Math.round(sortedWaits[Math.floor(sortedWaits.length / 2)]),
+    green,
+    red,
+    cancelled: decided.filter((run) => run.conclusion === 'cancelled').length,
+    greenPct,
+    reruns: waits.filter((wait) => wait.rerun).length,
+    forecast: forecast(greenPct),
+    longest: {
+      minutes: Math.round(longest.minutes),
+      title: longest.runs[0].pr.title,
+      url: longest.runs[0].pr.url,
+      check: slowestCheck.name,
+      checkMinutes: Math.round(runMinutes(slowestCheck)),
+    },
+    providers,
+    copilotRuns: copilot.length,
+    copilotHours: Math.round(sum(copilot.filter((run) => runMinutes(run) <= STUCK_RUN_MINUTES), runMinutes) / 60),
+  };
 }
 
 /** @param {number} greenPct */
@@ -402,12 +460,13 @@ function buildOutages(incidents, events, runs) {
       componentCounts.set(component, (componentCounts.get(component) ?? 0) + 1);
     }
   }
-  const actionsWindows = windows.filter((w) => w.components.includes('Actions'));
-  const redDuringActions = runs.filter((run) => {
+  // Outside CI like Cloud Build hears about pushes through webhooks, so those incidents count too.
+  const ciWindows = windows.filter((w) => w.components.includes('Actions') || w.components.includes('Webhooks'));
+  const redDuringIncident = runs.filter((run) => {
     if (!RED.has(run.conclusion)) return false;
-    const start = Date.parse(run.createdAt);
-    const end = Date.parse(run.updatedAt);
-    return actionsWindows.some((w) => start <= w.end && end >= w.start);
+    const start = Date.parse(run.startedAt);
+    const end = Date.parse(run.completedAt);
+    return ciWindows.some((w) => start <= w.end && end >= w.start);
   }).length;
 
   const serious = windows.filter((w) => w.impact === 'major' || w.impact === 'critical');
@@ -421,7 +480,7 @@ function buildOutages(incidents, events, runs) {
     major: windows.filter((w) => w.impact === 'major').length,
     totalHours: Math.round(sum(windows, (w) => w.hours)),
     actionsHours: Math.round(componentHours.get('Actions') ?? 0),
-    redDuringActions,
+    redDuringIncident,
     byComponent: top(componentCounts, 6).map(([component, count]) => ({
       component,
       count,
@@ -562,7 +621,7 @@ function buildAura({ prs, commits, myReviews, ci, totals, rhythm }) {
       name: 'The Flaky Test Whisperer',
       blurb: 'You know which tests fail on Tuesdays. You re-run them anyway.',
       colors: ['#4a044e', '#ec4899'],
-      score: ci && ci.runs ? (ci.reruns / ci.runs) * 10 : 0,
+      score: ci && ci.pushes ? (ci.reruns / ci.pushes) * 8 : 0,
       trait: ci ? `${ci.reruns} CI re-runs` : '',
     },
     {
@@ -594,6 +653,23 @@ function buildAura({ prs, commits, myReviews, ci, totals, rhythm }) {
 }
 
 // Small helpers.
+
+/**
+ * Groups items by key. Map.groupBy needs Node 21, and the extension supports Node 20.
+ * @template T
+ * @param {T[]} items
+ * @param {(item: T) => string} key
+ * @returns {Map<string, T[]>}
+ */
+function groupBy(items, key) {
+  const groups = new Map();
+  for (const item of items) {
+    const k = key(item);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(item);
+  }
+  return groups;
+}
 
 /**
  * @template T

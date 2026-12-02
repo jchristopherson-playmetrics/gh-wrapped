@@ -16,6 +16,24 @@ const AUTHORED_PR_FIELDS = `
   }
 `;
 
+// Check runs cover every CI provider that reports to GitHub: Actions, Google Cloud Build, CircleCI and so on.
+const CHECK_FIELDS = `
+  id
+  commits(first: 100) {
+    nodes {
+      commit {
+        oid
+        checkSuites(first: 8) {
+          nodes {
+            app { slug name }
+            checkRuns(first: 25) { nodes { name startedAt completedAt conclusion } }
+          }
+        }
+      }
+    }
+  }
+`;
+
 const REVIEWED_PR_FIELDS = `
   id title url createdAt additions deletions
   repository { nameWithOwner }
@@ -39,7 +57,7 @@ function quarters(year) {
 }
 
 /**
- * Collects the user's PRs, reviews and Actions runs for one year.
+ * Collects the user's PRs, reviews and CI checks for one year.
  * @param {ReturnType<import('./github.js').createClient>} gh
  * @param {{ login: string, year: number, log: (msg: string) => void }} opts
  */
@@ -64,11 +82,32 @@ export async function collectActivity(gh, { login, year, log }) {
   log(`Reading your reviews on ${reviewedIds.size} pull requests…`);
   const reviewed = await fetchNodes(gh, [...reviewedIds], 40, REVIEWED_PR_FIELDS, { login }, '$login: String!');
 
-  const repos = [...new Set(authored.map((pr) => pr.repository.nameWithOwner))];
-  log(`Reading your GitHub Actions runs in ${repos.length} repos…`);
-  const runs = (await mapLimit(repos, 3, (repo) => fetchRuns(gh, repo, login, year))).flat();
+  log(`Reading the CI checks on your pull requests…`);
+  const checks = await collectChecks(gh, authored);
 
-  return { authored, reviewed, runs };
+  return { authored, reviewed, checks };
+}
+
+/**
+ * Returns one entry per pushed commit that ran checks.
+ * @param {ReturnType<import('./github.js').createClient>} gh
+ * @param {any[]} prs
+ */
+async function collectChecks(gh, prs) {
+  const byId = new Map(prs.map((pr) => [pr.id, pr]));
+  const nodes = await fetchNodes(gh, prs.map((pr) => pr.id), 5, CHECK_FIELDS, {});
+  const pushes = [];
+  for (const node of nodes) {
+    const pr = byId.get(node.id);
+    for (const { commit } of node.commits.nodes) {
+      const runs = commit.checkSuites.nodes.flatMap((suite) =>
+        suite.checkRuns.nodes.map((run) => ({ app: suite.app?.slug ?? 'unknown', appName: suite.app?.name ?? 'Unknown', ...run })),
+      );
+      if (runs.length === 0) continue;
+      pushes.push({ pr: { title: pr.title, url: pr.url, repo: pr.repository.nameWithOwner }, oid: commit.oid, runs });
+    }
+  }
+  return pushes;
 }
 
 /**
@@ -87,46 +126,4 @@ async function fetchNodes(gh, ids, batchSize, fields, vars, extraParams = '') {
     return data.nodes.filter(Boolean);
   });
   return batches.flat();
-}
-
-/**
- * Reads runs a month at a time because the runs endpoint caps each query at 1,000 results.
- * @param {ReturnType<import('./github.js').createClient>} gh
- * @param {string} repo
- * @param {string} login
- * @param {number} year
- */
-async function fetchRuns(gh, repo, login, year) {
-  const runs = [];
-  for (let month = 1; month <= 12; month++) {
-    const start = `${year}-${String(month).padStart(2, '0')}-01`;
-    const end = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
-    if (new Date(start) > new Date()) break;
-    for (let page = 1; page <= 10; page++) {
-      let data;
-      try {
-        data = await gh.request(`/repos/${repo}/actions/runs`, {
-          query: { actor: login, created: `${start}..${end}`, per_page: 100, page },
-        });
-      } catch {
-        // Actions may be off or hidden for this repo. That's fine for a Wrapped.
-        return runs;
-      }
-      for (const run of data.workflow_runs) {
-        runs.push({
-          repo,
-          name: run.name,
-          event: run.event,
-          actor: run.triggering_actor?.login ?? run.actor?.login,
-          conclusion: run.conclusion,
-          attempt: run.run_attempt,
-          createdAt: run.created_at,
-          startedAt: run.run_started_at,
-          updatedAt: run.updated_at,
-        });
-      }
-      if (data.workflow_runs.length < 100) break;
-    }
-  }
-  return runs;
 }

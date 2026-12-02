@@ -14,6 +14,8 @@ import { buildStats } from './stats.js';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE_DIR = join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'gh-wrapped');
 const INCIDENT_TTL_MS = 12 * 60 * 60 * 1000;
+// Bump when collectActivity's output shape changes so older caches are refetched.
+const ACTIVITY_VERSION = 2;
 const FALLBACK_REPO = 'jchristopherson-playmetrics/gh-wrapped';
 
 const HELP = `gh wrapped — your year on GitHub, Wrapped-style
@@ -55,7 +57,7 @@ async function main() {
   const profile = values.user ? await gh.request(`/users/${login}`) : me;
 
   await mkdir(CACHE_DIR, { recursive: true });
-  const activityPath = join(CACHE_DIR, `${login}-${year}.json`);
+  const activityPath = join(CACHE_DIR, `${login}-${year}.v${ACTIVITY_VERSION}.json`);
   const incidentPath = join(CACHE_DIR, `incidents-${year}.json`);
 
   log(`Wrapping ${year} for ${login}.`);

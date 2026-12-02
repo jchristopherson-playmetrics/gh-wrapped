@@ -29,14 +29,14 @@ Tap the right side of the page to go forward and the left side to go back. Hold 
 | Slide | Where the data comes from |
 | --- | --- |
 | PRs, commits and reviews | GitHub search, then GraphQL for each PR |
-| Minutes waiting on CI | Your GitHub Actions runs in the repos you opened PRs in |
+| Minutes waiting on CI | Check runs on your PR pushes from every CI provider, such as Actions and Google Cloud Build |
 | Top genre | Lines changed per file extension in your PRs |
 | Top reviewer and catchphrase | Reviews on your PRs |
 | Top duet | Reviews in both directions between you and one person |
 | Anthem | The file that shows up in the most of your PRs |
 | Peak hours and late-night commit | Times of your commits, PRs and reviews in your local time zone |
 | Commit word cloud | First lines of your commit messages |
-| CI weather report | Green and red Actions runs and re-runs |
+| CI weather report | Green and red check runs and re-runs |
 | Outages survived | githubstatus.com incidents that overlapped your own activity |
 | Favorite bug | The bug-fix PR with the most commits, threads and force-pushes |
 | Developer aura | A persona picked from the habits above |
